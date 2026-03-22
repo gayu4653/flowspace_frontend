@@ -19,7 +19,7 @@ type SettingsTab = 'Profile' | 'Workspace' | 'Notifications' | 'Security';
 const TABS: { label: SettingsTab; icon: React.ReactNode; desc: string }[] = [
   { label: 'Profile', icon: <User size={16} />, desc: 'Personal info & avatar' },
   { label: 'Workspace', icon: <Building2 size={16} />, desc: 'Team & workspace config' },
-  { label: 'Notifications', icon: <Bell size={16} />, desc: 'Alert preferences' },
+  // { label: 'Notifications', icon: <Bell size={16} />, desc: 'Alert preferences' },
   { label: 'Security', icon: <Shield size={16} />, desc: 'Password & 2FA' },
 ];
 
