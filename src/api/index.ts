@@ -1,0 +1,15 @@
+export { default as apiClient } from './axiosInstance';
+export { authApi }          from './auth';
+export { boardsApi }        from './boards';
+export { cardsApi }         from './cards';
+export { tagsApi }          from './tags';
+export { fileApi }          from './file';
+export { usersApi }         from './users';
+export { workspaceApi }     from './workspace';
+export { meetingsApi }      from './meetings';
+export { inboxApi }         from './inbox';
+export { notificationsApi } from './notifications';
+export { documentsApi }     from './documents';
+export { dashboardApi }     from './dashboard';
+export { supportApi }       from './support';
+export * from './types';
