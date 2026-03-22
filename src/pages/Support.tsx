@@ -9,8 +9,8 @@ import { supportApi } from '../api';
 import type { ApiSupportMessage } from '../api/types';
 import useAuthStore from '../store/authStore';
 import toast from 'react-hot-toast';
-import { useFormik } from 'formik';   // ✅ UPDATED — added
-import * as Yup from 'yup';           // ✅ UPDATED — added
+import { useFormik } from 'formik';
+import * as Yup from 'yup';
 
 const CATEGORIES = ['', 'Bug Report', 'Feature Request', 'Account Access', 'General Question', 'Other'];
 
@@ -22,53 +22,50 @@ const DOCS = [
 ];
 
 const VIDEOS = [
-  { title: 'Getting Started with FlowSpace', duration: '5:32', url: 'https://youtube.com' },
-  { title: 'Kanban Board Deep Dive',          duration: '8:14', url: 'https://youtube.com' },
-  { title: 'Team Collaboration Features',     duration: '6:45', url: 'https://youtube.com' },
+  { title: 'Getting Started with FlowSpace', duration: '5:32', url: 'https://youtu.be/zvPdi6_H_aw' },
+  { title: 'Kanban Board Deep Dive', duration: '8:14', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' },
+  { title: 'Team Collaboration Features', duration: '6:45', url: 'https://youtu.be/3JZ_D3ELwOQ' },
 ];
 
-// ✅ UPDATED — Yup validation schema added here (replaces old manual validate() function)
+// Helper to extract YouTube ID for Thumbnails
+const getYouTubeId = (url: string) => {
+  const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+  const match = url.match(regExp);
+  return (match && match[2].length === 11) ? match[2] : null;
+};
+
 const validationSchema = Yup.object({
-  name:     Yup.string().required('Name is required'),
-  email:    Yup.string().email('Valid email required').required('Email is required'),
+  name: Yup.string().required('Name is required'),
+  email: Yup.string().email('Valid email required').required('Email is required'),
   category: Yup.string().required('Select a category'),
-  subject:  Yup.string().max(50, 'Subject cannot exceed 50 characters').required('Subject is required'),
-  message:  Yup.string().min(20, 'Message must be at least 20 characters').required('Message is required'),
+  subject: Yup.string().max(50, 'Subject cannot exceed 50 characters').required('Subject is required'),
+  message: Yup.string().min(20, 'Message must be at least 20 characters').required('Message is required'),
 });
 
 const Support: React.FC = () => {
   const { user } = useAuthStore();
-  const [tickets,    setTickets]   = useState<ApiSupportMessage[]>([]);
-  const [submitted,  setSubmitted] = useState(false);
+  const [tickets, setTickets] = useState<ApiSupportMessage[]>([]);
+  const [submitted, setSubmitted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
 
-  // ❌ REMOVED — these 5 individual states are deleted (formik handles them now)
-  // const [name,     setName]     = useState(user?.name ?? '');
-  // const [email,    setEmail]    = useState(user?.email ?? '');
-  // const [subject,  setSubject]  = useState('');
-  // const [category, setCategory] = useState('');
-  // const [message,  setMessage]  = useState('');
-  // const [errors,   setErrors]   = useState<Record<string, string>>({});
-
-  // ✅ UPDATED — useFormik replaces all the above states + validate() + handleSubmit()
   const formik = useFormik({
     initialValues: {
-      name:     user?.name  ?? '',
-      email:    user?.email ?? '',
+      name: user?.name ?? '',
+      email: user?.email ?? '',
       category: '',
-      subject:  '',
-      message:  '',
+      subject: '',
+      message: '',
     },
     validationSchema,
     onSubmit: async (values, { resetForm }) => {
       setSubmitting(true);
       try {
         const ticket = await supportApi.create({
-          name:     values.name,
-          emailid:  values.email,
-          subject:  values.subject,
+          name: values.name,
+          emailid: values.email,
+          subject: values.subject,
           category: values.category,
-          message:  values.message,
+          message: values.message,
         } as any);
         setTickets(prev => [ticket, ...prev]);
         setSubmitted(true);
@@ -85,12 +82,6 @@ const Support: React.FC = () => {
   useEffect(() => {
     supportApi.getAll().then(setTickets).catch(() => {});
   }, []);
-
-  // ❌ REMOVED — validate() function deleted (Yup schema handles this now)
-  // const validate = () => { ... };
-
-  // ❌ REMOVED — handleSubmit deleted (formik.handleSubmit handles this now)
-  // const handleSubmit = async (e: React.FormEvent) => { ... };
 
   const inputCls = (hasErr: boolean) => cn(
     'w-full rounded-xl border px-4 py-2.5 text-sm text-slate-700 placeholder:text-slate-400 bg-white',
@@ -113,7 +104,7 @@ const Support: React.FC = () => {
         </div>
       </div>
 
-      {/* Documentation */}
+      {/* Documentation Section */}
       <div>
         <div className="flex items-center gap-2 mb-4">
           <BookOpen size={18} className="text-slate-600" />
@@ -132,29 +123,47 @@ const Support: React.FC = () => {
         </div>
       </div>
 
-      {/* Video References */}
+      {/* Video Tutorials with Auto-Preview */}
       <div>
         <div className="flex items-center gap-2 mb-4">
           <PlayCircle size={18} className="text-slate-600" />
           <h2 className="text-base font-bold text-slate-900">Video Tutorials</h2>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          {VIDEOS.map(v => (
-            <a key={v.title} href={v.url} target="_blank" rel="noreferrer"
-              className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md hover:border-slate-200 transition-all group">
-              <div className="w-full h-32 bg-slate-100 flex items-center justify-center">
-                <div className="w-12 h-12 bg-primary/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
-                  <PlayCircle size={24} className="text-white" fill="white" />
+          {VIDEOS.map(v => {
+            const videoId = getYouTubeId(v.url);
+            const thumbnailUrl = videoId ? `https://img.youtube.com/vi/${videoId}/maxresdefault.jpg` : null;
+
+            return (
+              <div key={v.title} className="bg-white rounded-2xl border border-slate-100 shadow-sm overflow-hidden hover:shadow-md hover:border-slate-200 transition-all">
+                <a href={v.url} target="_blank" rel="noreferrer" className="relative w-full h-36 block group overflow-hidden bg-slate-100">
+                  {thumbnailUrl && (
+                    <img 
+                      src={thumbnailUrl} 
+                      alt={v.title} 
+                      className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      onError={(e) => { (e.target as HTMLImageElement).src = `https://img.youtube.com/vi/${videoId}/mqdefault.jpg`; }}
+                    />
+                  )}
+                  <div className="absolute inset-0 bg-black/20 group-hover:bg-black/40 transition-colors" />
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="w-12 h-12 bg-primary/90 rounded-full flex items-center justify-center shadow-lg group-hover:scale-110 transition-transform">
+                      <PlayCircle size={24} className="text-white" fill="white" />
+                    </div>
+                  </div>
+                  <div className="absolute bottom-2 right-2 bg-black/70 text-white text-[10px] px-1.5 py-0.5 rounded font-bold uppercase">
+                    {v.duration}
+                  </div>
+                </a>
+                <div className="p-4">
+                  <p className="text-sm font-bold text-slate-800">{v.title}</p>
+                  <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-400 font-medium">
+                    <Clock size={11} /> Tutorial
+                  </div>
                 </div>
               </div>
-              <div className="p-4">
-                <p className="text-sm font-bold text-slate-800 group-hover:text-primary transition-colors">{v.title}</p>
-                <div className="flex items-center gap-1.5 mt-1 text-xs text-slate-400">
-                  <Clock size={11} /> {v.duration}
-                </div>
-              </div>
-            </a>
-          ))}
+            );
+          })}
         </div>
       </div>
 
@@ -167,7 +176,7 @@ const Support: React.FC = () => {
             </div>
             <div>
               <h2 className="text-base font-bold text-slate-900">Contact Support</h2>
-              <p className="text-xs text-slate-400">We reply within 24 hours</p>
+              <p className="text-xs text-slate-400 font-medium">We reply within 24 hours</p>
             </div>
           </div>
 
@@ -177,16 +186,13 @@ const Support: React.FC = () => {
                 <CheckCircle2 size={32} className="text-green-500" />
               </div>
               <h3 className="text-lg font-bold text-slate-900 mb-1">Message Sent!</h3>
-              <p className="text-sm text-slate-500 mb-5">We'll get back to you within 24 hours.</p>
+              <p className="text-sm text-slate-500 mb-5">We'll get back to you soon.</p>
               <button onClick={() => setSubmitted(false)} className="px-5 py-2 border border-slate-200 text-sm font-semibold text-slate-600 rounded-xl hover:bg-slate-50 transition-colors">
                 Send another message
               </button>
             </div>
           ) : (
-            // ✅ UPDATED — onSubmit changed from handleSubmit → formik.handleSubmit
             <form onSubmit={formik.handleSubmit} noValidate className="space-y-4">
-
-              {/* ✅ UPDATED — value/onChange/onBlur/error all now use formik */}
               <FormField label="Your Name" error={formik.touched.name && formik.errors.name ? formik.errors.name : ''}>
                 <input
                   name="name"
@@ -198,7 +204,6 @@ const Support: React.FC = () => {
                 />
               </FormField>
 
-              {/* ✅ UPDATED */}
               <FormField label="Email Address" error={formik.touched.email && formik.errors.email ? formik.errors.email : ''}>
                 <input
                   type="email"
@@ -211,7 +216,6 @@ const Support: React.FC = () => {
                 />
               </FormField>
 
-              {/* ✅ UPDATED */}
               <FormField label="Category" error={formik.touched.category && formik.errors.category ? formik.errors.category : ''}>
                 <select
                   name="category"
@@ -226,73 +230,70 @@ const Support: React.FC = () => {
                 </select>
               </FormField>
 
-              {/* ✅ UPDATED */}
               <FormField label="Subject" error={formik.touched.subject && formik.errors.subject ? formik.errors.subject : ''}>
                 <input
                    name="subject"
                    value={formik.values.subject}
                    onChange={formik.handleChange}
                    onBlur={formik.handleBlur}
-                   placeholder="Brief description of your issue"
+                   placeholder="Brief description"
                    className={inputCls(!!(formik.touched.subject && formik.errors.subject))}
-                    maxLength={50}
+                   maxLength={50}
                  />
-                 <p className={`text-[11px] mt-1 text-right ${formik.values.subject.length >= 50 ? 'text-red-500' : 'text-slate-400'}`}>
+                 <p className={`text-[10px] mt-1 text-right font-medium ${formik.values.subject.length >= 50 ? 'text-red-500' : 'text-slate-400'}`}>
                    {formik.values.subject.length}/50
                  </p>
               </FormField>
 
-              {/* ✅ UPDATED */}
               <FormField label="Message" error={formik.touched.message && formik.errors.message ? formik.errors.message : ''}>
                 <textarea
                   name="message"
-                  rows={5}
+                  rows={4}
                   value={formik.values.message}
                   onChange={formik.handleChange}
                   onBlur={formik.handleBlur}
-                  placeholder="Please describe your issue in detail (minimum 20 characters)..."
+                  placeholder="Please describe your issue in detail..."
                   className={cn(inputCls(!!(formik.touched.message && formik.errors.message)), 'resize-none')}
                 />
-                {/* ✅ UPDATED — message.length → formik.values.message.length */}
-                <p className="text-[11px] text-slate-400 mt-1 text-right">{formik.values.message.length} chars</p>
+                <p className="text-[10px] text-slate-400 mt-1 text-right font-medium">{formik.values.message.length} characters</p>
               </FormField>
 
               <button type="submit" disabled={submitting}
-                className="w-full flex items-center justify-center gap-2 py-2.5 bg-primary text-white text-sm font-bold rounded-xl hover:bg-primary/90 disabled:opacity-60 transition-colors shadow-md shadow-primary/20">
-                {submitting ? <><span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> Sending...</> : <><Send size={15} /> Send Message</>}
+                className="w-full flex items-center justify-center gap-2 py-3 bg-primary text-white text-sm font-bold rounded-xl hover:bg-primary/90 disabled:opacity-60 transition-colors shadow-lg shadow-primary/20">
+                {submitting ? <span className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" /> : <><Send size={15} /> Send Message</>}
               </button>
             </form>
           )}
         </div>
 
-        {/* Past Tickets — no changes here */}
+        {/* Tickets Sidebar */}
         <div>
           <div className="flex items-center gap-2 mb-4">
             <MessageSquare size={18} className="text-slate-600" />
             <h2 className="text-base font-bold text-slate-900">Your Tickets</h2>
           </div>
           {tickets.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-8 flex flex-col items-center text-slate-400">
-              <MessageSquare size={32} className="mb-3 opacity-20" />
-              <p className="text-sm font-medium">No support tickets yet</p>
-              <p className="text-xs mt-1">Your submitted requests will appear here</p>
+            <div className="bg-white rounded-2xl border border-slate-100 shadow-sm p-10 flex flex-col items-center text-slate-400">
+              <MessageSquare size={32} className="mb-3 opacity-10" />
+              <p className="text-sm font-bold">No tickets yet</p>
+              <p className="text-xs mt-1">Submit a request to see it here</p>
             </div>
           ) : (
             <div className="space-y-3">
               {tickets.map(t => (
-                <div key={t._id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4">
+                <div key={t._id} className="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 hover:border-slate-200 transition-colors">
                   <div className="flex items-start justify-between gap-2 mb-1">
                     <p className="text-sm font-bold text-slate-800 truncate">{t.subject}</p>
-                    <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-full shrink-0',
+                    <span className={cn('text-[10px] font-bold px-2 py-0.5 rounded-full uppercase tracking-wider',
                       t.status === 'open' ? 'bg-amber-100 text-amber-700' : 'bg-green-100 text-green-700')}>
-                      {t.status === 'open' ? 'Open' : 'Closed'}
+                      {t.status}
                     </span>
                   </div>
-                  <p className="text-xs text-slate-400 font-medium mb-2">{t.category}</p>
-                  <p className="text-xs text-slate-600 line-clamp-2">{t.message}</p>
+                  <p className="text-xs text-slate-400 font-bold mb-2">{t.category}</p>
+                  <p className="text-xs text-slate-600 line-clamp-2 leading-relaxed">{t.message}</p>
                   {t.createdAt && (
-                    <p className="text-[11px] text-slate-400 mt-2">
-                      {new Date(t.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}
+                    <p className="text-[10px] text-slate-400 mt-3 font-medium">
+                      {new Date(t.createdAt).toLocaleDateString()}
                     </p>
                   )}
                 </div>
@@ -305,11 +306,12 @@ const Support: React.FC = () => {
   );
 };
 
+// Reusable Field Component
 const FormField: React.FC<{ label: string; error?: string; children: React.ReactNode }> = ({ label, error, children }) => (
   <div className="flex flex-col gap-1.5">
-    <label className="text-xs font-bold text-slate-700">{label}</label>
+    <label className="text-[11px] font-bold text-slate-500 uppercase tracking-tight">{label}</label>
     {children}
-    {error && <p className="text-xs text-red-500 flex items-center gap-1"><span>⚠</span>{error}</p>}
+    {error && <p className="text-xs text-red-500 font-medium flex items-center gap-1.5 px-1"><span>⚠</span>{error}</p>}
   </div>
 );
 

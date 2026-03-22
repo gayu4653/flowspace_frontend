@@ -17,10 +17,10 @@ import toast from 'react-hot-toast';
 type SettingsTab = 'Profile' | 'Workspace' | 'Notifications' | 'Security';
 
 const TABS: { label: SettingsTab; icon: React.ReactNode; desc: string }[] = [
-  { label: 'Profile',       icon: <User size={16} />,      desc: 'Personal info & avatar' },
-  { label: 'Workspace',     icon: <Building2 size={16} />, desc: 'Team & workspace config' },
-  { label: 'Notifications', icon: <Bell size={16} />,      desc: 'Alert preferences' },
-  { label: 'Security',      icon: <Shield size={16} />,    desc: 'Password & 2FA' },
+  { label: 'Profile', icon: <User size={16} />, desc: 'Personal info & avatar' },
+  { label: 'Workspace', icon: <Building2 size={16} />, desc: 'Team & workspace config' },
+  { label: 'Notifications', icon: <Bell size={16} />, desc: 'Alert preferences' },
+  { label: 'Security', icon: <Shield size={16} />, desc: 'Password & 2FA' },
 ];
 
 const Settings: React.FC = () => {
@@ -48,10 +48,10 @@ const Settings: React.FC = () => {
       </div>
 
       <div className="flex-1 overflow-y-auto p-8 bg-[#F6F5F8]">
-        {activeTab === 'Profile'       && <ProfileTab />}
-        {activeTab === 'Workspace'     && <WorkspaceTab />}
+        {activeTab === 'Profile' && <ProfileTab />}
+        {activeTab === 'Workspace' && <WorkspaceTab />}
         {activeTab === 'Notifications' && <NotificationsTab />}
-        {activeTab === 'Security'      && <SecurityTab />}
+        {activeTab === 'Security' && <SecurityTab />}
       </div>
     </div>
   );
@@ -61,13 +61,13 @@ const Settings: React.FC = () => {
 const ProfileTab: React.FC = () => {
   const { user, setAuth, token } = useAuthStore();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [name,     setName]     = useState(user?.name ?? '');
-  const [title,    setTitle]    = useState('');
-  const [timezone, setTz]       = useState('Asia/Kolkata (IST)');
-  const [language, setLang]     = useState('English (US)');
-  const [avatar,   setAvatar]   = useState(user?.avatar ?? null);
-  const [saving,   setSaving]   = useState(false);
-  const [saved,    setSaved]    = useState(false);
+  const [name, setName] = useState(user?.name ?? '');
+  const [title, setTitle] = useState('');
+  const [timezone, setTz] = useState('Asia/Kolkata (IST)');
+  const [language, setLang] = useState('English (US)');
+  const [avatar, setAvatar] = useState(user?.avatar ?? null);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
 
   useEffect(() => {
     usersApi.getMe().then(u => {
@@ -76,18 +76,20 @@ const ProfileTab: React.FC = () => {
       setTz(u.timezone ?? 'Asia/Kolkata (IST)');
       setLang(u.language ?? 'English (US)');
       setAvatar(u.profile_photo ?? null);
-    }).catch(() => {});
+    }).catch(() => { });
   }, []);
-
+  const [uploading, setUploading] = useState(false);
   const handleAvatarChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    setUploading(true);
     try {
       const updated = await usersApi.uploadAvatar(file);
       setAvatar(updated.profile_photo ?? null);
       if (user && token) setAuth({ ...user, avatar: updated.profile_photo ?? undefined }, token);
       toast.success('Avatar updated');
     } catch { toast.error('Failed to upload avatar'); }
+    finally { setUploading(false); }
   };
 
   const handleSave = async () => {
@@ -121,8 +123,21 @@ const ProfileTab: React.FC = () => {
                 {name?.[0]?.toUpperCase() ?? 'U'}
               </div>
             )}
-            <button onClick={() => fileRef.current?.click()}
-              className="absolute -bottom-1.5 -right-1.5 w-7 h-7 bg-primary text-white rounded-full flex items-center justify-center shadow-md hover:bg-primary/90 transition-colors">
+
+            {/* Loader overlay */}
+            {uploading && (
+              <div className="absolute inset-0 rounded-2xl bg-black/40 flex items-center justify-center">
+                <svg className="animate-spin w-6 h-6 text-white" fill="none" viewBox="0 0 24 24">
+                  <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4" />
+                  <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v4a4 4 0 00-4 4H4z" />
+                </svg>
+              </div>
+            )}
+
+            <button
+              onClick={() => !uploading && fileRef.current?.click()}
+              disabled={uploading}
+              className="absolute -bottom-1.5 -right-1.5 w-7 h-7 bg-primary text-white rounded-full flex items-center justify-center shadow-md hover:bg-primary/90 transition-colors disabled:opacity-50">
               <Camera size={13} />
             </button>
             <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={handleAvatarChange} />
@@ -154,7 +169,7 @@ const ProfileTab: React.FC = () => {
           <Button onClick={handleSave} loading={saving}>
             {saved ? <><Check size={14} /> Saved!</> : <><Save size={14} /> Save Changes</>}
           </Button>
-          <Button variant="outline" onClick={() => {}}>Cancel</Button>
+          <Button variant="outline" onClick={() => { }}>Cancel</Button>
         </div>
       </div>
     </div>
@@ -164,31 +179,31 @@ const ProfileTab: React.FC = () => {
 /* ─── Workspace Tab ──────────────────────────────────────────────────────── */
 
 const VISIBILITY_ICONS: Record<string, React.ReactNode> = {
-  team:    <Users size={12} />,
-  public:  <Globe size={12} />,
+  team: <Users size={12} />,
+  public: <Globe size={12} />,
   private: <Lock size={12} />,
 };
 
 const WorkspaceTab: React.FC = () => {
   const { workspace: activeWs, allWorkspaces, loadAllWorkspaces, switchWorkspace } = useWorkspaceStore();
 
-  const [selectedWs,     setSelectedWs]     = useState<ApiWorkspace | null>(null);
-  const [members,        setMembers]         = useState<ApiMember[]>([]);
-  const [wsName,         setWsName]          = useState('');
-  const [visibility,     setVis]             = useState('team');
-  const [saving,         setSaving]          = useState(false);
-  const [saved,          setSaved]           = useState(false);
-  const [switching,      setSwitching]       = useState<string | null>(null); // tracks which ws is being switched to
+  const [selectedWs, setSelectedWs] = useState<ApiWorkspace | null>(null);
+  const [members, setMembers] = useState<ApiMember[]>([]);
+  const [wsName, setWsName] = useState('');
+  const [visibility, setVis] = useState('team');
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [switching, setSwitching] = useState<string | null>(null); // tracks which ws is being switched to
 
-  const [showCreate,     setShowCreate]      = useState(false);
-  const [newWsName,      setNewWsName]       = useState('');
-  const [newWsVis,       setNewWsVis]        = useState('team');
-  const [creating,       setCreating]        = useState(false);
+  const [showCreate, setShowCreate] = useState(false);
+  const [newWsName, setNewWsName] = useState('');
+  const [newWsVis, setNewWsVis] = useState('team');
+  const [creating, setCreating] = useState(false);
 
-  const [inviteEmail,    setInviteEmail]     = useState('');
-  const [inviting,       setInviting]        = useState(false);
-  const [inviteResult,   setInviteResult]    = useState<string | null>(null);
-  const [loadingMembers, setLoadingMembers]  = useState(false);
+  const [inviteEmail, setInviteEmail] = useState('');
+  const [inviting, setInviting] = useState(false);
+  const [inviteResult, setInviteResult] = useState<string | null>(null);
+  const [loadingMembers, setLoadingMembers] = useState(false);
 
   useEffect(() => { loadAllWorkspaces(); }, []);
 
@@ -328,7 +343,7 @@ const WorkspaceTab: React.FC = () => {
 
           <div className="divide-y divide-slate-50">
             {allWorkspaces.map(ws => {
-              const isActive   = activeWs?._id === ws._id;
+              const isActive = activeWs?._id === ws._id;
               const isSelected = selectedWs?._id === ws._id;
               const isSwitching = switching === ws._id;
 
@@ -493,8 +508,8 @@ const WorkspaceTab: React.FC = () => {
                 {members.map(m => {
                   const photoUrl = m.user_id.profile_photo
                     ? (m.user_id.profile_photo.startsWith('/uploads')
-                        ? `${import.meta.env.VITE_API_BASE_URL}${m.user_id.profile_photo}`
-                        : m.user_id.profile_photo)
+                      ? `${import.meta.env.VITE_API_BASE_URL}${m.user_id.profile_photo}`
+                      : m.user_id.profile_photo)
                     : null;
                   return (
                     <div key={m.user_id._id} className="flex items-center gap-4 px-6 py-3.5">
@@ -545,11 +560,11 @@ const WorkspaceTab: React.FC = () => {
 
 /* ─── Notifications Tab ──────────────────────────────────────────────────── */
 const NotificationsTab: React.FC = () => {
-  const [prefs,  setPrefs]  = useState<NotificationPreferences | null>(null);
+  const [prefs, setPrefs] = useState<NotificationPreferences | null>(null);
   const [saving, setSaving] = useState<string | null>(null);
 
   useEffect(() => {
-    notificationsApi.getPreferences().then(setPrefs).catch(() => {});
+    notificationsApi.getPreferences().then(setPrefs).catch(() => { });
   }, []);
 
   const toggle = async (key: keyof NotificationPreferences) => {
@@ -564,13 +579,13 @@ const NotificationsTab: React.FC = () => {
   };
 
   const rows: { key: keyof NotificationPreferences; label: string; desc: string }[] = [
-    { key: 'email_digest',  label: 'Email Digest',   desc: 'Daily summary of activity sent to your email' },
-    { key: 'task_assigned', label: 'Task Assigned',  desc: 'When a task is assigned to you' },
-    { key: 'mentions',      label: 'Mentions',       desc: 'When someone @mentions you' },
+    { key: 'email_digest', label: 'Email Digest', desc: 'Daily summary of activity sent to your email' },
+    { key: 'task_assigned', label: 'Task Assigned', desc: 'When a task is assigned to you' },
+    { key: 'mentions', label: 'Mentions', desc: 'When someone @mentions you' },
     { key: 'status_change', label: 'Status Changes', desc: 'When task statuses change' },
-    { key: 'new_comment',   label: 'New Comments',   desc: 'When someone comments on your tasks' },
-    { key: 'file_uploads',  label: 'File Uploads',   desc: 'When files are added to a task' },
-    { key: 'weekly_report', label: 'Weekly Report',  desc: 'Weekly productivity summary every Monday' },
+    { key: 'new_comment', label: 'New Comments', desc: 'When someone comments on your tasks' },
+    { key: 'file_uploads', label: 'File Uploads', desc: 'When files are added to a task' },
+    { key: 'weekly_report', label: 'Weekly Report', desc: 'Weekly productivity summary every Monday' },
   ];
 
   if (!prefs) return (
@@ -623,16 +638,16 @@ const NotificationsTab: React.FC = () => {
 const SecurityTab: React.FC = () => {
   const { user, setAuth, token } = useAuthStore();
   const [currentPw, setCurrentPw] = useState('');
-  const [newPw,     setNewPw]     = useState('');
+  const [newPw, setNewPw] = useState('');
   const [confirmPw, setConfirmPw] = useState('');
-  const [showCur,   setShowCur]   = useState(false);
-  const [showNew,   setShowNew]   = useState(false);
-  const [pwSaving,  setPwSaving]  = useState(false);
-  const [twoFA,     setTwoFA]     = useState(false);
+  const [showCur, setShowCur] = useState(false);
+  const [showNew, setShowNew] = useState(false);
+  const [pwSaving, setPwSaving] = useState(false);
+  const [twoFA, setTwoFA] = useState(false);
   const [tfaSaving, setTfaSaving] = useState(false);
 
   useEffect(() => {
-    usersApi.getMe().then(u => setTwoFA(u.two_factor_enabled ?? false)).catch(() => {});
+    usersApi.getMe().then(u => setTwoFA(u.two_factor_enabled ?? false)).catch(() => { });
   }, []);
 
   const handleChangePassword = async () => {
@@ -668,11 +683,11 @@ const SecurityTab: React.FC = () => {
         <p className="text-sm font-bold text-slate-700">Change Password</p>
         <div className="relative">
           <Input label="Current Password" type={showCur ? 'text' : 'password'} value={currentPw} onChange={e => setCurrentPw(e.target.value)} placeholder="Enter current password"
-            rightIcon={<button type="button" onClick={() => setShowCur(p => !p)} className="text-slate-400 hover:text-slate-600">{showCur ? <EyeOff size={15}/> : <Eye size={15}/>}</button>} />
+            rightIcon={<button type="button" onClick={() => setShowCur(p => !p)} className="text-slate-400 hover:text-slate-600">{showCur ? <EyeOff size={15} /> : <Eye size={15} />}</button>} />
         </div>
         <div className="relative">
           <Input label="New Password" type={showNew ? 'text' : 'password'} value={newPw} onChange={e => setNewPw(e.target.value)} placeholder="Enter new password (min. 6 chars)"
-            rightIcon={<button type="button" onClick={() => setShowNew(p => !p)} className="text-slate-400 hover:text-slate-600">{showNew ? <EyeOff size={15}/> : <Eye size={15}/>}</button>} />
+            rightIcon={<button type="button" onClick={() => setShowNew(p => !p)} className="text-slate-400 hover:text-slate-600">{showNew ? <EyeOff size={15} /> : <Eye size={15} />}</button>} />
         </div>
         <Input label="Confirm New Password" type="password" value={confirmPw} onChange={e => setConfirmPw(e.target.value)} placeholder="Confirm new password" />
         <Button onClick={handleChangePassword} loading={pwSaving}><Save size={14} /> Update Password</Button>
