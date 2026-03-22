@@ -75,10 +75,27 @@ export interface CreateMeetingPayload {
 
 /* ── Inbox ──────────────────────────────────────────────────────────────── */
 export interface ApiInboxMessage {
-  id: string; sender: string; avatar: string | null; project: string; snippet: string;
-  timestamp: string; unread: boolean;
-  type: string;
-  ref_card_id?: string | null;
+  id:              string;
+  thread_id:       string;
+  sender_id:       string;
+  sender:          string;
+  sender_email:    string;
+  avatar:          string | null;
+  recipient_id:    string;
+  recipient:       string;
+  recipient_email: string;
+  subject:         string;
+  project:         string;
+  snippet:         string;
+  timestamp:       string;
+  unread:          boolean;
+  starred:         boolean;
+  archived:        boolean;
+  trashed:         boolean;
+  direction:       'inbox' | 'sent';
+  type:            string;
+  ref_card_id?:    string | null;
+  ref_meeting_id?: string | null;
 }
 
 /* ── Notifications ──────────────────────────────────────────────────────── */
