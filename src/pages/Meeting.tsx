@@ -74,6 +74,16 @@ const Meeting: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  // Auto-sync: mark past meetings as done when page opens
+  useEffect(() => {
+    if (!workspaceId) return;
+    meetingsApi.syncStatuses(workspaceId).then(updated => {
+      if (updated > 0) load(); // reload if any were updated
+    }).catch(() => {});
+  }, [workspaceId]);
+
+
+
   const handleDelete = async (id: string) => {
     if (!confirm('Delete this meeting?')) return;
     try {

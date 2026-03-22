@@ -31,7 +31,7 @@ const CalendarView: React.FC = () => {
       const params: any = {};
       if (workspaceId) params.workspace_id = workspaceId;
       const [boards, cards] = await Promise.all([boardsApi.getAll(workspaceId ?? undefined), cardsApi.getAll(params)]);
-      const mapped = cards.filter(c => c.status !== 'delete').map(mapApiCard);
+      const mapped = (cards.filter(c => c.status !== 'delete').map(mapApiCard)) as Task[];
       setTasks(mapped);
       // Sync to kanban store so board view stays in sync
       if (boards.length) {

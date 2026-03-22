@@ -50,7 +50,7 @@ const Dashboard: React.FC = () => {
   useEffect(() => {
     const load = async () => {
       try {
-        const params = workspaceId ? { workspace_id: workspaceId } : {};
+        const params: Record<string, string> | undefined = workspaceId ? { workspace_id: workspaceId } : undefined;
         const [s, v, a] = await Promise.all([
           dashboardApi.getStats(params),
           dashboardApi.getVelocity(params),

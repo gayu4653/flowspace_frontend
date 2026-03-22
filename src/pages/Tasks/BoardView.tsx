@@ -55,12 +55,18 @@ export const mapApiCard = (c: ApiCard): Task => {
     bookmarked:  c.bookmarked ?? false,
     createdAt:   c.createdAt,
     tabs: {
-      Activity: assignerObjects.map((a, i) => ({
-        id: `a-${i}`, user: a.name, action: 'is assigned to this task',
-        time: c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-US', { month:'short', day:'numeric' }) : '',
-        avatar: a.profile_photo ? (a.profile_photo.startsWith('http') ? a.profile_photo : `${BASE_URL}${a.profile_photo}`) : null,
-        status: c.card_status ?? 'todo',
-      })),
+      Activity: [
+        ...assignerObjects.map((a, i) => ({
+          id: `a-${i}`, user: a.name, action: 'is assigned to this task',
+          time: c.createdAt ? new Date(c.createdAt).toLocaleDateString('en-US', { month:'short', day:'numeric' }) : '',
+          avatar: a.profile_photo ? (a.profile_photo.startsWith('http') ? a.profile_photo : `${BASE_URL}${a.profile_photo}`) : null,
+          status: c.card_status ?? 'todo',
+        })),
+        ...attObjs.map((att, i) => ({
+          id: `f-${i}`, user: 'System', action: `attached "${att.name}"`,
+          time: '', avatar: null, type: 'file' as const, file: att,
+        })),
+      ],
       'My Work': [{ id: 0, title: c.title, status: c.card_status ?? 'todo', due: c.due_to ? new Date(c.due_to).toLocaleDateString('en-US', { month:'short', day:'numeric' }) : 'No due date' }],
       Assigned:  assignerObjects.map((a, i) => ({ id: i, user: a.name, task: c.title, status: c.card_status ?? 'todo', avatar: a.profile_photo ?? null })),
       Comments:  (c.comments ?? []).map((cm, i) => {
@@ -72,20 +78,12 @@ export const mapApiCard = (c: ApiCard): Task => {
 };
 
 const BoardView: React.FC = () => {
-  const { data, setData, moveCard, addColumn, getGroupedColumns } = useKanbanStore();
+  const { data, setData, moveCard, addColumn, filters } = useKanbanStore();
   const { workspaceId } = useWorkspaceStore();
-
-  // Subscribe to filters.groupBy directly so any change triggers a re-render
-  const groupBy = useKanbanStore(s => s.filters.groupBy);
-  const filters = useKanbanStore(s => s.filters);
-
   const [loading,   setLoading]   = useState(false);
   const [addingCol, setAddingCol] = useState(false);
   const [colTitle,  setColTitle]  = useState('');
   const [colColor,  setColColor]  = useState(COLUMN_COLORS[0]);
-
-  // Re-compute columns on every render — they depend on data + filters (both subscribed above)
-  const columns = getGroupedColumns();
 
   const loadData = useCallback(async () => {
     setLoading(true);
@@ -97,11 +95,7 @@ const BoardView: React.FC = () => {
       if (!boards.length) { setLoading(false); return; }
       const newData: KanbanData = { cards: {}, columns: {}, columnOrder: [] };
       boards.forEach((b, i) => {
-        newData.columns[b._id] = {
-          id: b._id, title: b.name,
-          color: b.color || COLUMN_COLORS[i % COLUMN_COLORS.length],
-          cardIds: [],
-        };
+        newData.columns[b._id] = { id: b._id, title: b.name, color: b.color || COLUMN_COLORS[i % COLUMN_COLORS.length], cardIds: [] };
         newData.columnOrder.push(b._id);
       });
       cards.filter(c => c.status !== 'delete').forEach(c => {
@@ -115,14 +109,13 @@ const BoardView: React.FC = () => {
     finally { setLoading(false); }
   }, [workspaceId]);
 
+  // Reload on workspace change
   useEffect(() => { loadData(); }, [workspaceId]);
 
   const onDragEnd = async (result: DropResult) => {
     const { source, destination, draggableId } = result;
     if (!destination) return;
     if (source.droppableId === destination.droppableId && source.index === destination.index) return;
-    // Disallow DnD on virtual group columns
-    if (!data.columns[source.droppableId] || !data.columns[destination.droppableId]) return;
     moveCard(source.droppableId, destination.droppableId, source.index, destination.index, draggableId);
     const card = data.cards[draggableId];
     if (card?._id && source.droppableId !== destination.droppableId) {
@@ -143,6 +136,8 @@ const BoardView: React.FC = () => {
     setColTitle(''); setAddingCol(false);
   };
 
+  const columns = useKanbanStore(s => s.getGroupedColumns());
+
   return (
     <div className="flex flex-col h-full overflow-hidden bg-white">
       <TasksHeader onReload={loadData} />
@@ -156,21 +151,15 @@ const BoardView: React.FC = () => {
                 loading={loading}
                 bgColor={hexToRgba(col.color.startsWith('#') ? col.color : '#7c3aed', 0.04)}
                 onReload={loadData}
-                virtualCardIds={(col as any).isVirtual ? col.cardIds : undefined}
-                isVirtual={!!(col as any).isVirtual}
               />
             ))}
 
-            {/* Add column — only in board view */}
-            {groupBy === 'board' && (
+            {filters.groupBy === 'board' && (
               <div className="w-[280px] shrink-0">
                 {addingCol ? (
                   <div className="bg-white rounded-xl p-3 border border-primary/30 shadow-sm">
                     <input autoFocus value={colTitle} onChange={e => setColTitle(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') handleAddColumn();
-                        if (e.key === 'Escape') { setAddingCol(false); setColTitle(''); }
-                      }}
+                      onKeyDown={e => { if (e.key === 'Enter') handleAddColumn(); if (e.key === 'Escape') { setAddingCol(false); setColTitle(''); } }}
                       placeholder="Status / column name..."
                       className="w-full text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none mb-2 border-b border-slate-200 pb-1" />
                     <div className="flex gap-1.5 mb-2">
@@ -181,12 +170,8 @@ const BoardView: React.FC = () => {
                       ))}
                     </div>
                     <div className="flex gap-1.5">
-                      <button onClick={handleAddColumn} className="flex items-center gap-1 px-2.5 py-1 bg-primary text-white text-xs rounded-lg hover:bg-primary/90">
-                        <Check size={11} /> Add
-                      </button>
-                      <button onClick={() => { setAddingCol(false); setColTitle(''); }} className="flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-600 text-xs rounded-lg hover:bg-slate-200">
-                        <X size={11} /> Cancel
-                      </button>
+                      <button onClick={handleAddColumn} className="flex items-center gap-1 px-2.5 py-1 bg-primary text-white text-xs rounded-lg hover:bg-primary/90"><Check size={11} /> Add</button>
+                      <button onClick={() => { setAddingCol(false); setColTitle(''); }} className="flex items-center gap-1 px-2.5 py-1 bg-slate-100 text-slate-600 text-xs rounded-lg hover:bg-slate-200"><X size={11} /> Cancel</button>
                     </div>
                   </div>
                 ) : (

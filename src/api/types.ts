@@ -1,27 +1,33 @@
 /* ── Shared wrapper ─────────────────────────────────────────────────────── */
-export interface ApiResponse<T> { success: boolean; message?: string; data?: T; token?: string; }
+export interface ApiResponse<T> {
+  success: boolean;
+  message?: string;
+  data?: T;
+  token?: string;
+}
 
 /* ── Auth ───────────────────────────────────────────────────────────────── */
-export interface RegisterPayload  { name: string; emailid: string; password: string; role?: 'admin' | 'user'; profile_photo?: string; }
-export interface LoginPayload     { emailid: string; password: string; }
-export interface ApiUser          { _id: string; name: string; emailid: string; role: string; profile_photo?: string | null; title?: string; timezone?: string; language?: string; two_factor_enabled?: boolean; createdAt?: string; }
-export interface AuthResponse     { success: boolean; token: string; user: ApiUser; message?: string; requiresTwoFactor?: boolean; tempToken?: string; }
+export interface RegisterPayload { name: string; emailid: string; password: string; role?: 'admin' | 'user'; profile_photo?: string; }
+export interface LoginPayload { emailid: string; password: string; }
+export interface ApiUser {
+  _id: string; name: string; emailid: string; role: string;
+  profile_photo?: string | null; title?: string; timezone?: string;
+  language?: string; two_factor_enabled?: boolean; createdAt?: string;
+}
+export interface AuthResponse {
+  success: boolean; token: string; user: ApiUser; message?: string;
+  requiresTwoFactor?: boolean; tempToken?: string;
+}
 
 /* ── Boards ─────────────────────────────────────────────────────────────── */
-export interface ApiBoard           { _id: string; name: string; color: string; status: 'active' | 'deactive' | 'delete'; position?: number; createdAt?: string; updatedAt?: string; }
+export interface ApiBoard { _id: string; name: string; color: string; status: 'active' | 'deactive' | 'delete'; position?: number; createdAt?: string; updatedAt?: string; }
 export interface CreateBoardPayload { name: string; color: string; status?: 'active' | 'deactive' | 'delete'; }
 export interface UpdateBoardPayload extends Partial<CreateBoardPayload> {}
 
 /* ── Cards ──────────────────────────────────────────────────────────────── */
 export interface ApiAttachment {
-  _id: string;
-  document_id: string | ApiDocument;
-  file_url: string;
-  filename: string;
-  file_type: string;
-  file_size: string;
-  name: string;
-  createdAt?: string;
+  _id?: string; name: string; file_url: string; filename?: string;
+  file_type?: string; file_size?: string; document_id?: string | { _id: string };
 }
 
 export interface ApiCard {
@@ -44,12 +50,12 @@ export interface UpdateCardPayload extends Partial<CreateCardPayload> { bookmark
 export interface ApiComment { _id: string; user_id: ApiUser | string; text: string; createdAt: string; }
 
 /* ── Tags ───────────────────────────────────────────────────────────────── */
-export interface ApiTag           { _id: string; user_id: string; tag_name: string; color: string; status: 'active' | 'deactive' | 'delete'; }
+export interface ApiTag { _id: string; user_id: string; tag_name: string; color: string; status: 'active' | 'deactive' | 'delete'; }
 export interface CreateTagPayload { tag_name: string; color: string; status?: 'active' | 'deactive' | 'delete'; }
 
 /* ── Workspace ──────────────────────────────────────────────────────────── */
-export interface ApiMember      { user_id: ApiUser; role: 'admin' | 'member'; joined_at?: string; }
-export interface ApiWorkspace   { _id: string; name: string; slug: string; logo?: string | null; visibility: 'team' | 'public' | 'private'; owner_id: string; members: ApiMember[]; plan: 'free' | 'pro'; createdAt?: string; }
+export interface ApiMember { user_id: ApiUser; role: 'admin' | 'member'; joined_at?: string; }
+export interface ApiWorkspace { _id: string; name: string; slug: string; logo?: string | null; visibility: 'team' | 'public' | 'private'; owner_id: string; members: ApiMember[]; plan: 'free' | 'pro'; createdAt?: string; }
 export interface InviteMemberPayload { emailid: string; role?: 'admin' | 'member'; name?: string; }
 
 /* ── Meetings ───────────────────────────────────────────────────────────── */
@@ -71,13 +77,13 @@ export interface CreateMeetingPayload {
 export interface ApiInboxMessage {
   id: string; sender: string; avatar: string | null; project: string; snippet: string;
   timestamp: string; unread: boolean;
-  type: 'comment' | 'mention' | 'status' | 'file' | 'invite';
+  type: string;
   ref_card_id?: string | null;
 }
 
 /* ── Notifications ──────────────────────────────────────────────────────── */
 export interface ApiNotification {
-  id: string; type: 'comment' | 'mention' | 'status' | 'file' | 'invite';
+  id: string; type: string;
   actor: string; avatar: string | null; message: string; project: string;
   time: string; read: boolean; ref_id?: string | null;
   ref_type?: 'card' | 'board' | 'meeting' | 'doc' | null;
@@ -97,10 +103,13 @@ export interface ApiDocument {
 }
 
 /* ── Dashboard ──────────────────────────────────────────────────────────── */
-export interface DashboardStats  { total: number; in_progress: number; completed: number; overdue: number; }
-export interface VelocityWeek    { week: string; created: number; completed: number; }
-export interface ActivityDay     { day: string; tasks: number; }
+export interface DashboardStats { total: number; in_progress: number; completed: number; overdue: number; }
+export interface VelocityWeek { week: string; created: number; completed: number; }
+export interface ActivityDay { day: string; tasks: number; }
 
 /* ── Support ────────────────────────────────────────────────────────────── */
-export interface ApiSupportMessage  { _id: string; user_id?: string | null; name: string; emailid: string; subject: string; category: string; message: string; status: 'open' | 'closed'; createdAt?: string; }
+export interface ApiSupportMessage {
+  _id: string; user_id?: string | null; name: string; emailid: string;
+  subject: string; category: string; message: string; status: 'open' | 'closed'; createdAt?: string;
+}
 export interface CreateSupportPayload { name: string; emailid: string; subject: string; category?: string; message: string; }

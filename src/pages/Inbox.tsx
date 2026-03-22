@@ -1,8 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Search, Archive, Trash2, Send, CheckCheck, MessageSquare, AtSign, ArrowLeftRight, Paperclip, UserPlus, Calendar, AlertTriangle, Flag, ExternalLink, RefreshCw, Inbox as InboxIcon } from 'lucide-react';
+import {
+  Search, Archive, Trash2, Send, CheckCheck, RefreshCw,
+  MessageSquare, AtSign, ArrowLeftRight, Paperclip, UserPlus,
+  Calendar, AlertTriangle, Flag, ExternalLink,
+  Inbox as InboxIcon, Star, MoreHorizontal, ChevronDown,
+} from 'lucide-react';
 import { inboxApi } from '../api';
 import useNotificationStore from '../store/notificationStore';
+import useWorkspaceStore from '../store/workspaceStore';
 import type { ApiInboxMessage } from '../api/types';
 import { Avatar } from '../components/ui/Avatar';
 import { cn } from '../utils/cn';
@@ -11,63 +17,57 @@ import toast from 'react-hot-toast';
 
 const BASE_URL = import.meta.env.VITE_API_BASE_URL ?? '';
 
-type Filter = 'All' | 'Unread' | 'Mentions';
+type Tab = 'all' | 'unread' | 'mention' | 'task' | 'meeting';
 
-const TYPE_ICONS: Record<string, React.ReactNode> = {
-  comment:'',  mention:'',  status:'',  file:'',  invite:'',  meeting:'',  due_date:'',  priority:'',
-};
-Object.assign(TYPE_ICONS, {
-  comment:  <MessageSquare  size={13}/>,
-  mention:  <AtSign         size={13}/>,
-  status:   <ArrowLeftRight size={13}/>,
-  file:     <Paperclip      size={13}/>,
-  invite:   <UserPlus       size={13}/>,
-  meeting:  <Calendar       size={13}/>,
-  due_date: <AlertTriangle  size={13}/>,
-  priority: <Flag           size={13}/>,
-});
+const TABS: { id: Tab; label: string; types?: string[] }[] = [
+  { id: 'all',     label: 'All mail' },
+  { id: 'unread',  label: 'Unread' },
+  { id: 'task',    label: 'Tasks',    types: ['status','priority','due_date','invite'] },
+  { id: 'mention', label: 'Comments', types: ['comment','mention'] },
+  { id: 'meeting', label: 'Meetings', types: ['meeting'] },
+];
 
-const TYPE_COLORS: Record<string, string> = {
-  comment:'bg-blue-100 text-blue-600', mention:'bg-purple-100 text-purple-600',
-  status:'bg-amber-100 text-amber-600', file:'bg-green-100 text-green-600',
-  invite:'bg-pink-100 text-pink-600', meeting:'bg-indigo-100 text-indigo-600',
-  due_date:'bg-orange-100 text-orange-600', priority:'bg-red-100 text-red-600',
+const TC: Record<string, { icon: React.ReactNode; dot: string; badge: string; label: string }> = {
+  comment:  { icon:<MessageSquare  size={12}/>, dot:'bg-blue-500',    badge:'bg-blue-50 text-blue-600',    label:'Comment'  },
+  mention:  { icon:<AtSign         size={12}/>, dot:'bg-violet-500',  badge:'bg-violet-50 text-violet-600',label:'Mention'  },
+  status:   { icon:<ArrowLeftRight size={12}/>, dot:'bg-amber-500',   badge:'bg-amber-50 text-amber-600',  label:'Status'   },
+  file:     { icon:<Paperclip      size={12}/>, dot:'bg-emerald-500', badge:'bg-emerald-50 text-emerald-600',label:'File'   },
+  invite:   { icon:<UserPlus       size={12}/>, dot:'bg-pink-500',    badge:'bg-pink-50 text-pink-600',    label:'Invite'   },
+  meeting:  { icon:<Calendar       size={12}/>, dot:'bg-indigo-500',  badge:'bg-indigo-50 text-indigo-600',label:'Meeting'  },
+  due_date: { icon:<AlertTriangle  size={12}/>, dot:'bg-orange-500',  badge:'bg-orange-50 text-orange-600',label:'Due Date' },
+  priority: { icon:<Flag           size={12}/>, dot:'bg-rose-500',    badge:'bg-rose-50 text-rose-600',    label:'Priority' },
 };
-
-const TYPE_LABELS: Record<string, string> = {
-  comment:'Comment', mention:'Mention', status:'Status Update',
-  file:'File Upload', invite:'Invitation', meeting:'Meeting',
-  due_date:'Due Date', priority:'Priority Change',
-};
+const fallback = TC.status;
 
 function timeAgo(ts: string): string {
   if (!ts) return '';
-  const diff = Date.now()-new Date(ts).getTime();
+  const diff = Date.now() - new Date(ts).getTime();
   const m = Math.floor(diff/60000);
-  if (m<1) return 'Just now'; if (m<60) return `${m}m ago`;
-  const h = Math.floor(m/60); if (h<24) return `${h}h ago`;
-  const d = Math.floor(h/24); if (d===1) return 'Yesterday';
-  return new Date(ts).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+  if (m < 1) return 'Just now';
+  if (m < 60) return `${m}m`;
+  const h = Math.floor(m/60);
+  if (h < 24) return `${h}h`;
+  const d = Math.floor(h/24);
+  if (d === 1) return 'Yesterday';
+  return new Date(ts).toLocaleDateString('en-US', { month:'short', day:'numeric' });
 }
 
-const resolveAvatar = (src?: string|null) => !src ? null : src.startsWith('/uploads') ? `${BASE_URL}${src}` : src;
+const av = (s?: string|null) => !s ? null : s.startsWith('/uploads') ? `${BASE_URL}${s}` : s;
 
 const Inbox: React.FC = () => {
-  const navigate = useNavigate();
+  const navigate   = useNavigate();
+  const { workspaceId } = useWorkspaceStore();
   const { data: kanbanData, openTask } = useKanbanStore();
-  const { inbox, unreadInbox, fetchAll, markInboxRead, markAllInboxRead, archiveInbox, deleteInbox } = useNotificationStore();
+  const { inbox, unreadInbox, fetchAll, markInboxRead, markAllInboxRead, archiveInbox, deleteInbox, loading } = useNotificationStore();
 
-  const [filter,   setFilter]   = useState<Filter>('All');
+  const [tab,      setTab]      = useState<Tab>('all');
   const [search,   setSearch]   = useState('');
   const [selected, setSelected] = useState<ApiInboxMessage | null>(null);
   const [reply,    setReply]    = useState('');
-  const [loading,  setLoading]  = useState(false);
+  const [sending,  setSending]  = useState(false);
+  const replyRef = useRef<HTMLTextAreaElement>(null);
 
-  // Full refresh when page opens
-  useEffect(() => {
-    setLoading(true);
-    fetchAll().finally(() => setLoading(false));
-  }, []);
+  useEffect(() => { fetchAll(); }, [workspaceId]);
 
   // Auto-select first message
   useEffect(() => {
@@ -79,24 +79,26 @@ const Inbox: React.FC = () => {
     if (msg.unread) markInboxRead(String(msg.id));
   };
 
-  const handleMarkAllRead = async () => {
-    try { await markAllInboxRead(); toast.success('All marked as read'); } catch { toast.error('Failed'); }
-  };
-
-  const handleArchive = async (id: string) => {
+  const handleArchive = async (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     try {
       await archiveInbox(id);
-      if (String(selected?.id) === id) setSelected(inbox.find(m => String(m.id) !== id) ?? null);
-      toast.success('Archived');
-    } catch { toast.error('Failed to archive'); }
+      if (String(selected?.id) === id) {
+        const remaining = inbox.filter(m => String(m.id) !== id);
+        setSelected(remaining[0] ?? null);
+      }
+    } catch { toast.error('Failed'); }
   };
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = async (id: string, e?: React.MouseEvent) => {
+    e?.stopPropagation();
     try {
       await deleteInbox(id);
-      if (String(selected?.id) === id) setSelected(inbox.find(m => String(m.id) !== id) ?? null);
-      toast.success('Deleted');
-    } catch { toast.error('Failed to delete'); }
+      if (String(selected?.id) === id) {
+        const remaining = inbox.filter(m => String(m.id) !== id);
+        setSelected(remaining[0] ?? null);
+      }
+    } catch { toast.error('Failed'); }
   };
 
   const handleViewTask = () => {
@@ -108,137 +110,284 @@ const Inbox: React.FC = () => {
 
   const handleReply = async () => {
     if (!reply.trim() || !selected) return;
+    setSending(true);
     try {
-      await inboxApi.reply({ recipient_id: String(selected.id), project: selected.project, snippet: reply });
+      await inboxApi.reply({ recipient_id: String(selected.id), project: selected.project, snippet: reply, workspace_id: workspaceId ?? undefined });
       setReply(''); toast.success('Reply sent');
-    } catch { toast.error('Failed to send reply'); }
+    } catch { toast.error('Failed'); } finally { setSending(false); }
+  };
+
+  // Tab count — file type shows here (file attachments go to inbox)
+  const tabCount = (t: Tab): number => {
+    const tab_ = TABS.find(x => x.id === t);
+    return inbox.filter(m => {
+      if (t === 'all')    return true;
+      if (t === 'unread') return m.unread;
+      return tab_?.types?.includes(m.type) ?? false;
+    }).length;
   };
 
   const filtered = inbox.filter(m => {
-    if (filter === 'Unread')   return m.unread;
-    if (filter === 'Mentions') return m.type === 'mention';
-    if (search) { const q = search.toLowerCase(); return (m.sender??'').toLowerCase().includes(q)||(m.snippet??'').toLowerCase().includes(q)||(m.project??'').toLowerCase().includes(q); }
+    const tab_ = TABS.find(x => x.id === tab);
+    let pass = tab === 'all' ? true : tab === 'unread' ? m.unread : tab_?.types?.includes(m.type) ?? false;
+    if (!pass) return false;
+    if (search) {
+      const q = search.toLowerCase();
+      return (m.sender??'').toLowerCase().includes(q) || (m.snippet??'').toLowerCase().includes(q) || (m.project??'').toLowerCase().includes(q);
+    }
     return true;
   });
 
   return (
-    <div className="flex h-full overflow-hidden">
-      {/* Left panel */}
-      <div className="w-80 border-r border-slate-100 bg-white flex flex-col shrink-0">
-        <div className="px-5 pt-5 pb-3 border-b border-slate-100">
+    <div className="flex h-full overflow-hidden bg-[#F8F9FA]">
+      {/* ── Left sidebar ── */}
+      <div className="w-72 flex flex-col bg-white border-r border-slate-200 shrink-0">
+        {/* Header */}
+        <div className="px-4 pt-4 pb-3 border-b border-slate-100">
           <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <h1 className="text-base font-bold text-slate-900">Inbox</h1>
-              {unreadInbox > 0 && <span className="bg-primary text-white text-[10px] font-bold px-2 py-0.5 rounded-full">{unreadInbox}</span>}
+            <div className="flex items-center gap-2.5">
+              <div className="w-8 h-8 rounded-lg bg-slate-900 flex items-center justify-center">
+                <InboxIcon size={14} className="text-white" />
+              </div>
+              <div>
+                <h1 className="text-[13px] font-semibold text-slate-900">Inbox</h1>
+                {unreadInbox > 0 && <p className="text-[11px] text-slate-400">{unreadInbox} unread</p>}
+              </div>
             </div>
             <div className="flex items-center gap-1">
-              {unreadInbox > 0 && <button onClick={handleMarkAllRead} title="Mark all read" className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-primary transition-colors"><CheckCheck size={14}/></button>}
-              <button onClick={() => { setLoading(true); fetchAll().finally(() => setLoading(false)); }} title="Refresh" className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 transition-colors"><RefreshCw size={13} className={loading?'animate-spin':''}/></button>
+              {unreadInbox > 0 && (
+                <button onClick={async () => { await markAllInboxRead(); toast.success('All read'); }} title="Mark all read"
+                  className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 transition-colors">
+                  <CheckCheck size={13} />
+                </button>
+              )}
+              <button onClick={() => fetchAll()} title="Refresh"
+                className="w-7 h-7 flex items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 transition-colors">
+                <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+              </button>
             </div>
           </div>
-          <div className="relative mb-3">
-            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400"/>
-            <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search messages..." className="w-full pl-8 pr-3 py-2 bg-slate-100 rounded-xl text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/25"/>
-          </div>
-          <div className="flex gap-1">
-            {(['All','Unread','Mentions'] as Filter[]).map(f=>(
-              <button key={f} onClick={()=>setFilter(f)} className={cn('flex-1 py-1.5 text-xs font-bold rounded-lg transition-colors', filter===f?'bg-primary text-white':'text-slate-500 hover:bg-slate-100')}>{f}</button>
-            ))}
+
+          {/* Search */}
+          <div className="relative">
+            <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input value={search} onChange={e => setSearch(e.target.value)} placeholder="Search mail..."
+              className="w-full pl-7 pr-3 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-slate-900/10" />
           </div>
         </div>
 
+        {/* Tabs */}
+        <div className="px-2 pt-2 pb-1 border-b border-slate-100">
+          {TABS.map(t => {
+            const cnt = tabCount(t.id);
+            return (
+              <button key={t.id} onClick={() => setTab(t.id)}
+                className={cn(
+                  'w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium transition-all mb-0.5',
+                  tab === t.id ? 'bg-slate-900 text-white' : 'text-slate-600 hover:bg-slate-50',
+                )}>
+                <span>{t.label}</span>
+                {cnt > 0 && (
+                  <span className={cn('text-[10px] font-bold px-1.5 py-0.5 rounded-full min-w-[20px] text-center',
+                    tab === t.id ? 'bg-white/25 text-white' : 'bg-slate-200 text-slate-600')}>
+                    {cnt > 99 ? '99+' : cnt}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Message list */}
         <div className="flex-1 overflow-y-auto">
-          {loading && inbox.length===0 ? (
-            <div className="flex flex-col gap-2 p-4">{[1,2,3,4].map(i=>(<div key={i} className="animate-pulse flex gap-3 p-3"><div className="w-9 h-9 rounded-full bg-slate-100 shrink-0"/><div className="flex-1 space-y-1.5"><div className="h-3 bg-slate-100 rounded w-3/4"/><div className="h-2.5 bg-slate-100 rounded w-1/2"/></div></div>))}</div>
-          ) : filtered.length===0 ? (
-            <div className="flex flex-col items-center justify-center py-16 text-slate-400"><InboxIcon size={36} className="mb-3 opacity-20"/><p className="text-sm font-medium">{inbox.length===0?'No messages yet':'No messages match filter'}</p></div>
-          ) : filtered.map(msg=>(
-            <div key={String(msg.id)} onClick={()=>handleSelect(msg)}
-              className={cn('flex gap-3 px-4 py-3.5 cursor-pointer border-b border-slate-50 hover:bg-slate-50 transition-colors', String(selected?.id)===String(msg.id)&&'bg-primary/5 border-l-2 border-l-primary')}>
-              <div className="relative shrink-0">
-                <Avatar src={resolveAvatar(msg.avatar)} name={msg.sender||'User'} size="sm"/>
-                {msg.unread && <span className="absolute -top-0.5 -right-0.5 w-2.5 h-2.5 bg-primary rounded-full border-2 border-white"/>}
-              </div>
-              <div className="flex-1 min-w-0">
-                <div className="flex items-start justify-between gap-1 mb-0.5">
-                  <p className={cn('text-xs truncate', msg.unread?'font-bold text-slate-900':'font-semibold text-slate-700')}>{msg.sender||'Unknown'}</p>
-                  <span className="text-[10px] text-slate-400 shrink-0">{timeAgo(msg.timestamp)}</span>
+          {loading && inbox.length === 0 ? (
+            <div className="p-3 space-y-2">
+              {[1,2,3,4].map(i => (
+                <div key={i} className="animate-pulse flex gap-2.5 p-2.5 rounded-xl">
+                  <div className="w-8 h-8 rounded-full bg-slate-100 shrink-0" />
+                  <div className="flex-1 space-y-1.5 pt-0.5">
+                    <div className="h-2.5 bg-slate-100 rounded w-3/4" />
+                    <div className="h-2 bg-slate-100 rounded w-1/2" />
+                    <div className="h-2 bg-slate-100 rounded w-full" />
+                  </div>
                 </div>
-                <div className="flex items-center gap-1.5 mb-0.5">
-                  <span className={cn('text-[9px] font-bold px-1.5 py-0.5 rounded-full', TYPE_COLORS[msg.type]??'bg-slate-100 text-slate-500')}>{TYPE_LABELS[msg.type]??msg.type}</span>
-                  {msg.project && <p className="text-[11px] font-semibold text-primary truncate">{msg.project}</p>}
-                </div>
-                <p className="text-[11px] text-slate-400 truncate">{msg.snippet}</p>
-              </div>
+              ))}
             </div>
-          ))}
+          ) : filtered.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 px-4 text-center">
+              <InboxIcon size={24} className="text-slate-300 mb-2" />
+              <p className="text-xs font-medium text-slate-500">{inbox.length === 0 ? 'No messages yet' : 'Nothing here'}</p>
+            </div>
+          ) : filtered.map(msg => {
+            const cfg = TC[msg.type] ?? fallback;
+            const isActive = String(selected?.id) === String(msg.id);
+            return (
+              <div key={String(msg.id)} onClick={() => handleSelect(msg)}
+                className={cn(
+                  'group flex gap-2.5 px-3 py-3 cursor-pointer transition-all border-b border-slate-50 relative',
+                  isActive ? 'bg-slate-900 text-white' : msg.unread ? 'bg-blue-50/50 hover:bg-slate-50' : 'hover:bg-slate-50',
+                )}>
+                {/* Unread dot */}
+                {msg.unread && !isActive && (
+                  <div className="absolute left-0 top-4 w-1 h-4 rounded-r bg-blue-500" />
+                )}
+
+                <div className="relative shrink-0">
+                  <Avatar src={av(msg.avatar)} name={msg.sender || 'U'} size="sm" />
+                  <div className={cn('absolute -bottom-0.5 -right-0.5 w-3.5 h-3.5 rounded-full flex items-center justify-center border border-white', cfg.dot)}>
+                    <span className="text-white" style={{ transform:'scale(0.6)' }}>{cfg.icon}</span>
+                  </div>
+                </div>
+
+                <div className="flex-1 min-w-0">
+                  <div className="flex items-center justify-between gap-1 mb-0.5">
+                    <p className={cn('text-xs font-semibold truncate', isActive ? 'text-white' : msg.unread ? 'text-slate-900' : 'text-slate-700')}>
+                      {msg.sender || 'Unknown'}
+                    </p>
+                    <span className={cn('text-[10px] shrink-0 tabular-nums', isActive ? 'text-slate-300' : 'text-slate-400')}>
+                      {timeAgo(msg.timestamp)}
+                    </span>
+                  </div>
+                  {msg.project && (
+                    <p className={cn('text-[11px] font-medium truncate mb-0.5', isActive ? 'text-slate-300' : 'text-blue-600')}>
+                      {msg.project}
+                    </p>
+                  )}
+                  <p className={cn('text-[11px] truncate leading-relaxed', isActive ? 'text-slate-400' : 'text-slate-500')}>
+                    {msg.snippet}
+                  </p>
+                </div>
+
+                {/* Hover actions */}
+                <div className={cn('absolute right-2 top-1/2 -translate-y-1/2 items-center gap-0.5 hidden group-hover:flex', isActive && '!hidden')}>
+                  <button onClick={e => handleArchive(String(msg.id), e)}
+                    className="w-6 h-6 flex items-center justify-center rounded-md bg-white border border-slate-200 text-slate-400 hover:text-amber-500 shadow-sm">
+                    <Archive size={10} />
+                  </button>
+                  <button onClick={e => handleDelete(String(msg.id), e)}
+                    className="w-6 h-6 flex items-center justify-center rounded-md bg-white border border-slate-200 text-slate-400 hover:text-red-400 shadow-sm">
+                    <Trash2 size={10} />
+                  </button>
+                </div>
+              </div>
+            );
+          })}
         </div>
       </div>
 
-      {/* Right panel */}
+      {/* ── Main reading pane ── */}
       {selected ? (
-        <div className="flex-1 flex flex-col overflow-hidden bg-[#F6F5F8]">
-          <div className="bg-white border-b border-slate-100 px-6 py-3.5 flex items-center justify-between shrink-0">
-            <div className="flex items-center gap-3">
-              <Avatar src={resolveAvatar(selected.avatar)} name={selected.sender||'User'} size="md"/>
-              <div>
-                <p className="text-sm font-bold text-slate-900">{selected.sender||'Unknown'}</p>
-                <div className="flex items-center gap-1.5">
-                  <span className={cn('text-[10px] font-bold px-1.5 py-0.5 rounded-full', TYPE_COLORS[selected.type]??'bg-slate-100 text-slate-500')}>{TYPE_LABELS[selected.type]??selected.type}</span>
-                  {selected.project && <p className="text-xs text-primary font-semibold">{selected.project}</p>}
-                </div>
-              </div>
-            </div>
-            <div className="flex items-center gap-1">
-              <button onClick={()=>handleArchive(String(selected.id))} title="Archive" className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:bg-amber-50 hover:text-amber-500 transition-colors"><Archive size={15}/></button>
-              <button onClick={()=>handleDelete(String(selected.id))} title="Delete" className="w-8 h-8 flex items-center justify-center rounded-xl text-slate-400 hover:bg-red-50 hover:text-red-400 transition-colors"><Trash2 size={15}/></button>
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto p-6">
-            <div className="bg-white rounded-2xl p-6 border border-slate-100 shadow-sm max-w-xl">
-              <div className="flex items-center justify-between mb-5">
-                <div className="flex items-center gap-3">
-                  <div className={cn('w-10 h-10 rounded-xl flex items-center justify-center shrink-0', TYPE_COLORS[selected.type]??'bg-slate-100 text-slate-500')}>{TYPE_ICONS[selected.type]??<MessageSquare size={13}/>}</div>
-                  <div>
-                    <p className="text-sm font-bold text-slate-900">{selected.sender||'Unknown'}</p>
-                    <p className="text-xs text-slate-400">{TYPE_LABELS[selected.type]??selected.type} · {timeAgo(selected.timestamp)}</p>
+        <div className="flex-1 flex flex-col overflow-hidden">
+          {/* Message header */}
+          <div className="bg-white border-b border-slate-200 px-6 py-4 shrink-0">
+            <div className="flex items-start justify-between gap-4">
+              <div className="flex items-start gap-3 min-w-0">
+                <Avatar src={av(selected.avatar)} name={selected.sender || 'U'} size="md" />
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 mb-0.5">
+                    <p className="text-sm font-semibold text-slate-900">{selected.sender || 'Unknown'}</p>
+                    {(() => { const cfg = TC[selected.type] ?? fallback; return (
+                      <span className={cn('text-[10px] font-semibold px-1.5 py-0.5 rounded-md', cfg.badge)}>
+                        {cfg.label}
+                      </span>
+                    ); })()}
                   </div>
+                  <p className="text-xs text-slate-400">
+                    {selected.project && <span className="text-blue-600 font-medium mr-2">{selected.project}</span>}
+                    {new Date(selected.timestamp).toLocaleDateString('en-US', { weekday:'short', month:'short', day:'numeric', hour:'2-digit', minute:'2-digit' })}
+                  </p>
                 </div>
-                {!selected.unread && <span className="text-[10px] font-semibold text-slate-400 bg-slate-100 px-2 py-1 rounded-full">Read</span>}
               </div>
-              {selected.project && <div className="mb-4"><span className="text-xs font-bold text-primary bg-primary/10 px-3 py-1 rounded-full">{selected.project}</span></div>}
-              <p className="text-sm text-slate-700 leading-relaxed mb-6 bg-slate-50 rounded-xl px-4 py-3 border border-slate-100">{selected.snippet||'(No message content)'}</p>
-              <div className="flex items-center gap-2 flex-wrap">
+              <div className="flex items-center gap-1 shrink-0">
                 {selected.ref_card_id && (
-                  <button onClick={handleViewTask} className="flex items-center gap-1.5 px-4 py-2 bg-primary text-white text-xs font-bold rounded-xl hover:bg-primary/90 transition-colors shadow-sm shadow-primary/20">
-                    <ExternalLink size={13}/> View Task
+                  <button onClick={handleViewTask}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-700 transition-colors">
+                    <ExternalLink size={11} /> View Task
                   </button>
                 )}
                 {selected.type === 'meeting' && (
-                  <button onClick={()=>navigate('/meetings')} className="flex items-center gap-1.5 px-4 py-2 bg-indigo-500 text-white text-xs font-bold rounded-xl hover:bg-indigo-600 transition-colors">
-                    <Calendar size={13}/> View Meetings
+                  <button onClick={() => navigate('/meetings')}
+                    className="flex items-center gap-1.5 px-3 py-1.5 bg-indigo-600 text-white text-xs font-medium rounded-lg hover:bg-indigo-700 transition-colors">
+                    <Calendar size={11} /> Meetings
                   </button>
                 )}
-                <button onClick={()=>handleArchive(String(selected.id))} className="flex items-center gap-1.5 px-4 py-2 border border-slate-200 text-xs font-bold text-slate-600 rounded-xl hover:bg-slate-50 transition-colors"><Archive size={13}/> Archive</button>
-                <button onClick={()=>handleDelete(String(selected.id))} className="flex items-center gap-1.5 px-4 py-2 border border-red-200 text-xs font-bold text-red-500 rounded-xl hover:bg-red-50 transition-colors"><Trash2 size={13}/> Delete</button>
+                <button onClick={() => handleArchive(String(selected.id))}
+                  className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-amber-50 hover:text-amber-500 transition-colors">
+                  <Archive size={14} />
+                </button>
+                <button onClick={() => handleDelete(String(selected.id))}
+                  className="w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-400 transition-colors">
+                  <Trash2 size={14} />
+                </button>
               </div>
             </div>
           </div>
 
-          <div className="bg-white border-t border-slate-100 px-6 py-4 shrink-0">
-            <div className="flex items-center gap-3">
-              <input value={reply} onChange={e=>setReply(e.target.value)}
-                onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();handleReply();}}}
-                placeholder="Write a reply... (Enter to send)"
-                className="flex-1 px-4 py-2.5 bg-slate-100 rounded-xl text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-primary/25"/>
-              <button onClick={handleReply} disabled={!reply.trim()} className="w-10 h-10 bg-primary text-white rounded-xl flex items-center justify-center hover:bg-primary/90 transition-colors shadow-sm shrink-0 disabled:opacity-40"><Send size={16}/></button>
+          {/* Message body */}
+          <div className="flex-1 overflow-y-auto p-6 bg-[#F8F9FA]">
+            {/* Thread-like card */}
+            <div className="bg-white rounded-xl border border-slate-200 shadow-sm max-w-2xl">
+              <div className="p-6">
+                <p className="text-sm text-slate-700 leading-relaxed">
+                  {selected.snippet || '(No message content)'}
+                </p>
+              </div>
+              {/* Metadata footer */}
+              <div className="px-6 py-3 border-t border-slate-100 bg-slate-50/50 rounded-b-xl flex items-center gap-4">
+                {selected.project && (
+                  <div className="flex items-center gap-1.5">
+                    <div className="w-1.5 h-1.5 rounded-full bg-blue-500" />
+                    <span className="text-xs text-slate-500 font-medium">{selected.project}</span>
+                  </div>
+                )}
+                <span className="text-xs text-slate-400">
+                  {new Date(selected.timestamp).toLocaleString('en-US', { month:'short', day:'numeric', year:'numeric', hour:'2-digit', minute:'2-digit' })}
+                </span>
+                {!selected.unread && (
+                  <span className="ml-auto flex items-center gap-1 text-[11px] text-slate-400">
+                    <CheckCheck size={11} /> Read
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          {/* Reply composer — Gmail-style */}
+          <div className="bg-white border-t border-slate-200 px-6 py-4 shrink-0">
+            <div className="border border-slate-200 rounded-xl overflow-hidden shadow-sm focus-within:ring-2 focus-within:ring-slate-900/10 focus-within:border-slate-400 transition-all">
+              <div className="px-4 py-2 bg-slate-50 border-b border-slate-100">
+                <p className="text-xs text-slate-400">
+                  Reply to <span className="font-semibold text-slate-600">{selected.sender}</span>
+                </p>
+              </div>
+              <textarea
+                ref={replyRef}
+                value={reply}
+                onChange={e => setReply(e.target.value)}
+                onKeyDown={e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); handleReply(); } }}
+                placeholder="Write your reply..."
+                rows={3}
+                className="w-full px-4 py-3 text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none resize-none bg-white"
+              />
+              <div className="flex items-center justify-between px-4 py-2 bg-white border-t border-slate-100">
+                <span className="text-[11px] text-slate-400">Ctrl+Enter to send</span>
+                <button onClick={handleReply} disabled={!reply.trim() || sending}
+                  className="flex items-center gap-1.5 px-4 py-1.5 bg-slate-900 text-white text-xs font-medium rounded-lg hover:bg-slate-700 disabled:opacity-40 transition-colors shadow-sm">
+                  <Send size={11} /> {sending ? 'Sending…' : 'Send'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
       ) : (
-        <div className="flex-1 flex items-center justify-center bg-[#F6F5F8] text-slate-400">
-          <div className="text-center"><InboxIcon size={48} className="mx-auto mb-3 opacity-20"/><p className="text-sm font-medium">Select a message to read</p></div>
+        <div className="flex-1 flex items-center justify-center bg-[#F8F9FA]">
+          <div className="text-center">
+            <div className="w-16 h-16 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-center mx-auto mb-4">
+              <InboxIcon size={24} className="text-slate-300" />
+            </div>
+            <p className="text-sm font-medium text-slate-500">Select a message to read</p>
+            <p className="text-xs text-slate-400 mt-1">Your conversations appear here</p>
+          </div>
         </div>
       )}
     </div>

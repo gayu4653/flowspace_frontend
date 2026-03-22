@@ -2,12 +2,13 @@ import apiClient from './axiosInstance';
 import type { ApiMeeting, CreateMeetingPayload } from './types';
 
 interface MeetingListResponse { success: boolean; data: ApiMeeting[] }
-interface MeetingResponse { success: boolean; data: ApiMeeting }
+interface MeetingResponse     { success: boolean; data: ApiMeeting }
+interface SyncResponse        { success: boolean; updated: number }
 
 export const meetingsApi = {
   getAll: async (workspaceId?: string, status?: string): Promise<ApiMeeting[]> => {
     const params: any = {};
-    if (status) params.status = status;
+    if (status)      params.status       = status;
     if (workspaceId) params.workspace_id = workspaceId;
     const { data } = await apiClient.get<MeetingListResponse>('/api/meetings', { params });
     return data.data ?? [];
@@ -31,6 +32,14 @@ export const meetingsApi = {
   updateStatus: async (id: string, status: 'upcoming' | 'live' | 'done'): Promise<ApiMeeting> => {
     const { data } = await apiClient.put<MeetingResponse>(`/api/meetings/${id}/status`, { status });
     return data.data;
+  },
+
+  // Auto-sync: marks any past meetings (date < today) as done
+  syncStatuses: async (workspaceId?: string): Promise<number> => {
+    const { data } = await apiClient.post<SyncResponse>('/api/meetings/sync', {
+      workspace_id: workspaceId ?? null,
+    });
+    return data.updated ?? 0;
   },
 
   delete: async (id: string): Promise<void> => {
